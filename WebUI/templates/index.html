@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>City Service Requests</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #17243b;
+      background: #f3f6fb;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header {
+      padding: 28px clamp(20px, 5vw, 64px);
+      color: white;
+      background: #173a68;
+    }
+    header p { margin: 6px 0 0; color: #d7e5f7; }
+    h1 { margin: 0; font-size: clamp(1.5rem, 3vw, 2rem); }
+    main { max-width: 1500px; margin: 28px auto; padding: 0 20px; }
+    .panel, .results {
+      background: white;
+      border: 1px solid #dfe6ef;
+      border-radius: 12px;
+      box-shadow: 0 4px 18px #18385d0a;
+    }
+    .panel { padding: 20px; }
+    h2 { margin: 0 0 16px; font-size: 1.1rem; }
+    form { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 14px; }
+    label { display: grid; gap: 6px; font-size: .85rem; font-weight: 650; }
+    input, select {
+      width: 100%;
+      min-height: 40px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      padding: 8px 10px;
+      color: inherit;
+      background: #fff;
+      font: inherit;
+      font-weight: 400;
+    }
+    .actions { display: flex; align-items: end; gap: 12px; }
+    button, .reset {
+      min-height: 40px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      border-radius: 7px;
+      padding: 0 16px;
+      font: inherit;
+      font-weight: 650;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button { color: white; background: #1762a7; }
+    button:hover { background: #104c84; }
+    .reset { color: #334155; background: #edf2f7; }
+    .hint { margin: 14px 0 0; color: #64748b; font-size: .82rem; }
+    .error {
+      margin: 18px 0;
+      padding: 14px 16px;
+      border: 1px solid #f3b4b4;
+      border-radius: 8px;
+      color: #842626;
+      background: #fff1f1;
+    }
+    .results { margin-top: 20px; overflow: hidden; }
+    .results-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 16px 18px;
+      border-bottom: 1px solid #e5eaf1;
+    }
+    .results-head h2 { margin: 0; }
+    .count { color: #64748b; font-size: .9rem; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .83rem; }
+    th, td { padding: 11px 12px; border-bottom: 1px solid #edf0f5; text-align: left; vertical-align: top; }
+    th { position: sticky; top: 0; color: #475569; background: #f8fafc; white-space: nowrap; }
+    td { max-width: 260px; overflow-wrap: anywhere; }
+    tbody tr:hover { background: #f8fbff; }
+    .empty { padding: 28px; color: #64748b; text-align: center; }
+    @media (max-width: 900px) { form { grid-template-columns: repeat(2, minmax(140px, 1fr)); } }
+    @media (max-width: 560px) {
+      main { margin-top: 18px; padding: 0 12px; }
+      form { grid-template-columns: 1fr; }
+      .actions { align-items: stretch; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>WebUI (name to be changed)</h1>
+  </header>
+  <main>
+    <section class="panel" aria-labelledby="filters-heading">
+      <h2 id="filters-heading">Choose a dataset and filter records</h2>
+      <form method="get" action="/">
+        <label>
+          Dataset
+          <select name="dataset">
+            {% for key, dataset in datasets.items() %}
+              <option value="{{ key }}" {% if key == dataset_key %}selected{% endif %}>{{ dataset.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          Source city
+          <select name="city">
+            <option value="">All cities</option>
+            <option value="New York" {% if filters.city == "New York" %}selected{% endif %}>New York</option>
+            <option value="Los Angeles" {% if filters.city == "Los Angeles" %}selected{% endif %}>Los Angeles</option>
+          </select>
+        </label>
+        <label>
+          Created from
+          <input type="date" name="created_from" value="{{ filters.created_from }}">
+        </label>
+        <label>
+          Created through
+          <input type="date" name="created_to" value="{{ filters.created_to }}">
+        </label>
+        <label>
+          Request status
+          <select name="status">
+            <option value="">All statuses</option>
+            {% for status in statuses %}
+              <option value="{{ status }}" {% if filters.status == status %}selected{% endif %}>{{ status.replace("_", " ") }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          Agency code / owner (exact)
+          <input type="text" name="agency" value="{{ filters.agency }}" maxlength="100" placeholder="e.g. NYPD">
+        </label>
+        <label>
+          Request type (exact)
+          <input type="text" name="request_type" value="{{ filters.request_type }}" maxlength="200" placeholder="Enter a request type">
+        </label>
+        <label>
+          Submission channel
+          <select name="channel">
+            <option value="">All channels</option>
+            {% for channel in channels %}
+              <option value="{{ channel }}" {% if filters.channel == channel %}selected{% endif %}>{{ channel }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          Postal code (exact)
+          <input type="text" name="zipcode" value="{{ filters.zipcode }}" inputmode="numeric" maxlength="5" placeholder="5-digit ZIP">
+        </label>
+        <div class="actions">
+          <button type="submit">Search records</button>
+          <a class="reset" href="/?dataset={{ dataset_key }}">Clear filters</a>
+        </div>
+      </form>
+      <p class="hint">At most {{ result_limit }} newest records are shown per search.</p>
+    </section>
+
+    {% if error %}
+      <div class="error" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <section class="results" aria-labelledby="results-heading">
+      <div class="results-head">
+        <h2 id="results-heading">{{ datasets[dataset_key].label }}</h2>
+        <span class="count">{{ records|length }} record{% if records|length != 1 %}s{% endif %} returned (maximum {{ result_limit }})</span>
+      </div>
+      {% if records %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Request ID</th><th>City</th><th>Source</th><th>Created</th><th>Status</th>
+                <th>Agency</th><th>Request type</th><th>Channel</th><th>ZIP</th><th>Address</th>
+                <th>District</th><th>Closed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in records %}
+                <tr>
+                  <td>{{ row.request_id }}</td><td>{{ row.city }}</td><td>{{ row.source }}</td>
+                  <td>{{ row.created_at }}</td><td>{{ row.status }}</td><td>{{ row.agency }}</td>
+                  <td>{{ row.request_type }}</td><td>{{ row.channel }}</td><td>{{ row.zipcode }}</td>
+                  <td>{{ row.address }}</td><td>{{ row.district }}</td><td>{{ row.closed_at }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% elif not error %}
+        <div class="empty">No records match these filters.</div>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>
