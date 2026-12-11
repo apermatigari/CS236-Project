@@ -1,8 +1,15 @@
-# WebUI
+# WebUI (Phase 3)
 
-A lightweight Flask interface for browsing the cleaned NYC dataset, cleaned LA dataset,
-or the unified PostgreSQL table. Dataset selection and every active filter are applied
-in the PostgreSQL query; the application does not load a full dataset into memory.
+A lightweight Flask app for searching, filtering and adding service requests in the
+PostgreSQL database from Phase 2. Users can browse the cleaned NYC dataset, the cleaned
+LA dataset or the unified table.
+
+- Dataset selection, every filter and paging run as SQL queries in PostgreSQL. The app
+  never loads a full dataset into memory.
+- New requests are written straight to the `unified` table.
+
+**Stack:** Flask 3 with Jinja templates, and psycopg 3 for PostgreSQL. Plain HTML, CSS and
+a little JavaScript, with no front-end framework or build step.
 
 ## Run the application
 
@@ -32,6 +39,18 @@ python3 -m pip install -r WebUI/requirements.txt
 python3 WebUI/app.py
 ```
 
+While working on the UI, run it in debug mode instead. Flask then restarts when `app.py`
+changes and reloads templates on every request, so a browser refresh shows each edit:
+
+```bash
+cd WebUI
+python3 -m flask --app app run --debug
+```
+
+> **Linux + Flatpak VS Code:** the built-in terminal runs in a sandbox and can't see
+> `docker`. Start PostgreSQL from a normal system terminal. Flask itself runs fine in
+> either one.
+
 Open <http://127.0.0.1:5000>. PostgreSQL must be reachable from the host at the configured
 database address. The existing `Database-Population/start_postgres.sh` publishes the
 container on `localhost:5432` by default.
@@ -49,11 +68,15 @@ The application uses the same environment variables and defaults as the populati
 | `PG_PASSWORD` | `cs236` |
 | `WEBUI_PORT` | `5000` |
 
-## Features and query behavior
+## Search page (`/`)
 
 - Select `nyc_clean`, `la_clean`, or `unified`.
 - Filter by source city, inclusive creation-date range, status, agency/owner, request
   type, standardized submission channel, and postal code. Multiple filters can be combined.
+- Agency and request type suggest the values that exist in the database. The suggestions
+  come from one `SELECT DISTINCT` that is cached after its first run.
+- Active filters appear as chips under the form. Click a chip's × to remove just that
+  filter.
 - Results are paginated in PostgreSQL with `LIMIT`/`OFFSET`, newest first (ties broken by
   `request_id` so pages never overlap). Page size is 25, 50 (default) or 100 rows. A
   `count(*)` with the same filters gives the "Showing X–Y of N" total. Paging stops at
@@ -61,6 +84,19 @@ The application uses the same environment variables and defaults as the populati
   Bad `page`/`page_size` values fall back to safe defaults.
 - Dataset/table and field names come from fixed server-side allowlists. User-provided
   filter values are sent as SQL parameters.
+
+### Viewing results
+
+- **Cards** (default) or **Table**, chosen with the toggle above the results. The choice
+  is remembered in the browser.
+- **Details window:** clicking a card or a table row (or pressing Enter on it) opens a
+  window over the page with all the record's fields and its time to close.
+  - Close it with ×, Esc, or a click outside it.
+  - It uses the browser's built-in `<dialog>`, so keyboard focus stays inside while it
+    is open.
+  - It shows data already on the page, so opening it runs no extra query.
+- **Formatting:** statuses are color-coded pills, timestamps are shown to the minute,
+  and empty values show as "—".
 
 ## Inserting a new request
 
@@ -92,3 +128,26 @@ The application uses the same environment variables and defaults as the populati
 Reloading the database (`Database-Population/run_all.sh`) recreates the tables and
 deletes inserted rows. To remove them without a reload:
 `DELETE FROM unified WHERE source_id LIKE 'WEB-%';`
+
+## Interface
+
+- **Light and dark mode:** follows the operating system until the moon/sun button is
+  used, then the choice is remembered. Muted pastel colors, with the Plus Jakarta Sans
+  font from Google Fonts and the system font as a fallback when offline.
+- **Phones and narrow windows:** the layout works down to phone width. Animations are
+  turned off when the system asks for reduced motion.
+- **Error pages:** bad requests and unknown pages (for example a reversed date range, or
+  `/created/<id>` for a missing ID) get a styled page with a link back to search,
+  instead of Flask's default.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `app.py` | Routes, filter and paging SQL, insert validation and `INSERT`, error handlers |
+| `templates/base.html` | Shared layout: header, navigation, theme toggle, all CSS (color tokens for light and dark) |
+| `templates/index.html` | Search page: filters, chips, cards/table, pager, details window |
+| `templates/new.html` | New-request form |
+| `templates/created.html` | Confirmation page that shows the inserted row read back from PostgreSQL |
+| `templates/error.html` | 400/404 page |
+| `requirements.txt` | `Flask`, `psycopg[binary]` |
