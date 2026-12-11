@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ record.request_id }} · City Service Requests{% endblock %}
+{% block content %}
+<div class="notice" role="status">
+  Saved <strong>{{ record.request_id }}</strong> to the <code>unified</code> table.
+  The details below were read back from PostgreSQL.
+  <a href="{{ url_for('index', dataset='unified', city=record.city) }}">See it in the search results</a>
+  (newest first) · <a href="{{ url_for('new_request') }}">Add another</a>
+</div>
+<section class="results">
+  <div class="results-head"><h2>{{ record.request_id }}</h2>
+    <span class="count">{{ record.city }} · {{ record.status }}</span></div>
+  <dl class="record">
+    {% for key, value in record.items() %}
+      <dt>{{ key }}</dt><dd>{{ "—" if value is none else value }}</dd>
+    {% endfor %}
+  </dl>
+</section>
+{% endblock %}

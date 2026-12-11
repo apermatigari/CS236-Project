@@ -62,4 +62,33 @@ The application uses the same environment variables and defaults as the populati
 - Dataset/table and field names come from fixed server-side allowlists. User-provided
   filter values are sent as SQL parameters.
 
-The first version deliberately does not include insertion or other write operations.
+## Inserting a new request
+
+**New request** (`/new`) adds a record to the `unified` table:
+
+- **Required:** city, request type, agency code, status, channel and created time.
+  Status and channel are dropdowns of the standardized values. Request type and agency
+  suggest values already in the database.
+- **Checked by the app** before anything is written, using the same rules as Phase 1
+  cleaning and the table's CHECK constraints:
+  - Created time can't be in the future, and closed time can't be before created.
+  - Open, in-progress and pending requests can't have a closed time.
+  - The ZIP and coordinates must lie inside the chosen city.
+  - Text fits the column sizes.
+  - Errors are shown next to each field, and the form keeps what was typed.
+- **Unique ID:** taken from a PostgreSQL sequence (`web_request_seq`, created on first
+  use). For example `source_id = WEB-000001` and `request_id = NYC-WEB-000001`.
+  - These can't clash with real IDs.
+  - The table's primary key and `UNIQUE (source, source_id)` back this up.
+- **Derived columns** are computed the same way as in Phase 1: the `created_*` date
+  parts, `is_valid_resolution` and `resolution_hours` (only for CLOSED requests that
+  have a closed time).
+- **One transaction:** the row is written with a single parameterized
+  `INSERT ... RETURNING request_id`. The confirmation page then reads the row back
+  from PostgreSQL.
+- **Seeing it in search:** new rows have the newest `created_at`, so they show up at
+  the top of the unified results.
+
+Reloading the database (`Database-Population/run_all.sh`) recreates the tables and
+deletes inserted rows. To remove them without a reload:
+`DELETE FROM unified WHERE source_id LIKE 'WEB-%';`
