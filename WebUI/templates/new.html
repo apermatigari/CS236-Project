@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}New request · City Service Requests{% endblock %}
+{% block content %}
+{# One labeled form control plus its error message. `req` marks a required field. #}
+{% macro field(name, label, req=False, type="text", wide=False, attrs="") -%}
+  <label {% if wide %}class="wide"{% endif %}>
+    <span {% if req %}class="req"{% endif %}>{{ label }}</span>
+    <input type="{{ type }}" name="{{ name }}" value="{{ values.get(name, '') }}"
+           {% if req %}required{% endif %} {% if errors.get(name) %}class="bad"{% endif %} {{ attrs|safe }}>
+    {% if errors.get(name) %}<span class="field-error">{{ errors[name] }}</span>{% endif %}
+  </label>
+{%- endmacro %}
+{% macro choice(name, label, options, req=False) -%}
+  <label>
+    <span {% if req %}class="req"{% endif %}>{{ label }}</span>
+    <select name="{{ name }}" {% if req %}required{% endif %} {% if errors.get(name) %}class="bad"{% endif %}>
+      {% if not req %}<option value="">—</option>{% endif %}
+      {% for o in options %}
+        <option value="{{ o }}" {% if values.get(name) == o %}selected{% endif %}>{{ o.replace("_", " ") }}</option>
+      {% endfor %}
+    </select>
+    {% if errors.get(name) %}<span class="field-error">{{ errors[name] }}</span>{% endif %}
+  </label>
+{%- endmacro %}
+
+<section class="panel" aria-labelledby="new-heading">
+  <h2 id="new-heading">Create a new service request</h2>
+  {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+  {% if errors %}<div class="error" role="alert">Please fix the {{ errors|length }} highlighted field{% if errors|length != 1 %}s{% endif %}.</div>{% endif %}
+
+  <form method="post" action="{{ url_for('new_request') }}" novalidate>
+    <fieldset><legend>Request</legend></fieldset>
+    {{ choice("city", "City", cities.keys(), req=True) }}
+    {{ field("request_type", "Request type", req=True, wide=True, attrs='list="request-types" maxlength="200" placeholder="Start typing, e.g. Noise - Residential"') }}
+    {{ field("request_subtype", "Subtype / descriptor", attrs='maxlength="200"') }}
+    {{ field("agency", "Agency code", req=True, attrs='list="agencies" maxlength="10" placeholder="e.g. NYPD, LASAN"') }}
+    {{ field("agency_name", "Agency name", wide=True, attrs='maxlength="200"') }}
+    {{ choice("channel", "Submission channel", channels, req=True) }}
+
+    <fieldset><legend>Status &amp; timing</legend></fieldset>
+    {{ choice("status", "Status", statuses, req=True) }}
+    {{ field("created_at", "Created", req=True, type="datetime-local") }}
+    {{ field("closed_at", "Closed (optional)", type="datetime-local") }}
+
+    <fieldset><legend>Location (optional)</legend></fieldset>
+    {{ field("address", "Address", wide=True, attrs='maxlength="200"') }}
+    {{ field("zipcode", "ZIP code", attrs='inputmode="numeric" maxlength="5" placeholder="5 digits"') }}
+    {{ field("district", "Borough / area", attrs='maxlength="60" placeholder="e.g. BROOKLYN"') }}
+    {{ field("latitude", "Latitude", attrs='inputmode="decimal" placeholder="e.g. 40.7128"') }}
+    {{ field("longitude", "Longitude", attrs='inputmode="decimal" placeholder="e.g. -74.0060"') }}
+
+    <div class="actions">
+      <button type="submit">Save to PostgreSQL</button>
+      <a class="reset" href="{{ url_for('new_request') }}">Reset form</a>
+    </div>
+  </form>
+  <p class="hint"><span class="req"></span> required. The record is stored in the <code>unified</code>
+    table and gets an ID like <code>NYC-WEB-000001</code>. Resolution time is computed when the
+    status is CLOSED and a closed time is given.</p>
+
+  <datalist id="request-types">{% for t in request_types %}<option value="{{ t }}">{% endfor %}</datalist>
+  <datalist id="agencies">{% for a in agencies %}<option value="{{ a }}">{% endfor %}</datalist>
+</section>
+{% endblock %}
