@@ -5,7 +5,7 @@ CS 236 (Database Management Systems), Fall 2026. Team project.
 This project builds a data integration and analytics pipeline over two public city
 service-request datasets: New York City 311 and Los Angeles MyLA311. The datasets are explored,
 cleaned and merged with PySpark. Phase 2 computes analytics and loads the results into a
-Dockerized PostgreSQL database, and Phase 3 adds a WebUI to search, filter and insert requests.
+Dockerized PostgreSQL database, and Phase 3 adds a Flask WebUI to search, filter and insert requests.
 
 ## Status
 
@@ -16,7 +16,7 @@ Dockerized PostgreSQL database, and Phase 3 adds a WebUI to search, filter and i
 | 1 | 1.3 Dataset processing | Done (24/24 validation checks pass) |
 | 2 | 2.1 Spark analysis | Not started |
 | 2 | 2.2 Database population | Done (48/48 database checks pass) |
-| 3 | WebUI | Not started |
+| 3 | WebUI | Done (search, filters, paging, insert) |
 
 ## Team
 
@@ -40,13 +40,17 @@ CS236-Project/
 │   ├── common.py, clean_nyc.py, clean_la.py, merge.py, validate.py, export_csv.py
 │   ├── setup_env.sh, run_all.sh, requirements.txt
 │   └── output/             ← generated data (git-ignored)
-└── Database-Population/    ← Phase 2.2: PostgreSQL design + loading with Spark
-    ├── README.md           ← how to run
-    ├── REPORT.md           ← Phase 2 report (database population)
-    ├── sql/                ← create_tables.sql, create_indexes.sql
-    ├── load_to_postgres.py, verify_db.py, db_common.py
-    ├── start_postgres.sh, run_all.sh, requirements.txt
-    └── output/             ← run log (git-ignored)
+├── Database-Population/    ← Phase 2.2: PostgreSQL design + loading with Spark
+│   ├── README.md           ← how to run
+│   ├── REPORT.md           ← Phase 2 report (database population)
+│   ├── sql/                ← create_tables.sql, create_indexes.sql
+│   ├── load_to_postgres.py, verify_db.py, db_common.py
+│   ├── start_postgres.sh, run_all.sh, requirements.txt
+│   └── output/             ← run log (git-ignored)
+└── WebUI/                  ← Phase 3: Flask app over PostgreSQL
+    ├── README.md           ← setup, features
+    ├── app.py, requirements.txt
+    └── templates/          ← base, index (search), new (insert form), created, error
 ```
 
 ## Data
@@ -215,5 +219,31 @@ Details: [`Database-Population/README.md`](Database-Population/README.md) (how t
 | 5-minute video | _TODO_ |
 
 ## Phase 3: WebUI
-> **Placeholder.** Not started.
-> - Search, filter and insert service requests through a web interface backed by PostgreSQL
+A Flask web app that queries PostgreSQL directly. Filtering and paging happen in SQL,
+never on a locally loaded copy of the data.
+
+| Requirement | How it's met |
+|---|---|
+| Dataset selection | Choose `nyc_clean`, `la_clean` or `unified` |
+| Data retrieval | Results shown as cards (default) or a table; clicking one opens a window with all its fields |
+| Filtering | City, created-date range, status, agency, request type, channel, ZIP |
+| Result management | `LIMIT`/`OFFSET` paging with 25/50/100 rows per page and a total match count |
+| Bonus: combined filters | Any number of filters at once, removable one by one as chips |
+| Bonus: insert new request | Validated form, with an `INSERT` into `unified` and a unique ID from a PostgreSQL sequence |
+
+```bash
+# needs the database from Phase 2.2 (Database-Population/start_postgres.sh + run_all.sh)
+python3 -m pip install -r WebUI/requirements.txt
+python3 WebUI/app.py          # then open http://127.0.0.1:5000
+```
+
+Details: [`WebUI/README.md`](WebUI/README.md) (setup, features, how it uses PostgreSQL).
+
+### Phase 3 deliverables
+
+| Deliverable | Location |
+|---|---|
+| Report: WebUI design, retrieval/filtering/insertion examples, PostgreSQL interaction | _TODO_ |
+| Well-documented source code | `WebUI/` |
+| Setup instructions | `WebUI/README.md` |
+| Live demo | _TODO_ |
