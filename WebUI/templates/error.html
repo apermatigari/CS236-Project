@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} · City Service Requests{% endblock %}
+{% block content %}
+<section class="panel">
+  <h2>{{ "Page not found" if code == 404 else "Something in the request isn't right" }}</h2>
+  <div class="error" role="alert">{{ message }}</div>
+  <a class="btn" href="{{ url_for('index') }}">Back to search</a>
+</section>
+{% endblock %}

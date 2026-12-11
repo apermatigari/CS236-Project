@@ -8,6 +8,19 @@ from psycopg.rows import dict_row
 
 app = Flask(__name__)
 
+
+@app.template_filter("dt")
+def format_datetime(value):
+    """Show timestamps as 2026-10-05 14:32 (no seconds) in the result views."""
+    return value.strftime("%Y-%m-%d %H:%M") if value else ""
+
+
+@app.errorhandler(400)
+@app.errorhandler(404)
+def friendly_error(err):
+    """Show bad-request / not-found errors inside the normal page layout."""
+    return render_template("error.html", code=err.code, message=err.description), err.code
+
 # Result management: rows are fetched one page at a time with LIMIT/OFFSET, so the
 # database never sends more than one page. The user picks the page size from this list.
 PAGE_SIZES = (25, 50, 100)
@@ -181,8 +194,13 @@ def index():
             "and database connection settings."
         )
 
+    try:
+        choices = _form_choices()  # suggestions for the agency / request type filters
+    except psycopg.Error:
+        choices = {"request_types": [], "agencies": []}
     return render_template(
         "index.html",
+        **choices,
         datasets=DATASETS,
         dataset_key=dataset_key,
         filters=filters,

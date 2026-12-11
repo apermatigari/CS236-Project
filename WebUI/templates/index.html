@@ -1,135 +1,284 @@
 {% extends "base.html" %}
 {% block content %}
-    <section class="panel" aria-labelledby="filters-heading">
-      <h2 id="filters-heading">Choose a dataset and filter records</h2>
-      <form method="get" action="/">
-        <label>
-          Dataset
-          <select name="dataset">
-            {% for key, dataset in datasets.items() %}
-              <option value="{{ key }}" {% if key == dataset_key %}selected{% endif %}>{{ dataset.label }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label>
-          Source city
-          <select name="city">
-            <option value="">All cities</option>
-            <option value="New York" {% if filters.city == "New York" %}selected{% endif %}>New York</option>
-            <option value="Los Angeles" {% if filters.city == "Los Angeles" %}selected{% endif %}>Los Angeles</option>
-          </select>
-        </label>
-        <label>
-          Created from
-          <input type="date" name="created_from" value="{{ filters.created_from }}">
-        </label>
-        <label>
-          Created through
-          <input type="date" name="created_to" value="{{ filters.created_to }}">
-        </label>
-        <label>
-          Request status
-          <select name="status">
-            <option value="">All statuses</option>
-            {% for status in statuses %}
-              <option value="{{ status }}" {% if filters.status == status %}selected{% endif %}>{{ status.replace("_", " ") }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label>
-          Agency code / owner (exact)
-          <input type="text" name="agency" value="{{ filters.agency }}" maxlength="100" placeholder="e.g. NYPD">
-        </label>
-        <label>
-          Request type (exact)
-          <input type="text" name="request_type" value="{{ filters.request_type }}" maxlength="200" placeholder="Enter a request type">
-        </label>
-        <label>
-          Submission channel
-          <select name="channel">
-            <option value="">All channels</option>
-            {% for channel in channels %}
-              <option value="{{ channel }}" {% if filters.channel == channel %}selected{% endif %}>{{ channel }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label>
-          Postal code (exact)
-          <input type="text" name="zipcode" value="{{ filters.zipcode }}" inputmode="numeric" maxlength="5" placeholder="5-digit ZIP">
-        </label>
-        <label>
-          Rows per page
-          <select name="page_size">
-            {% for size in page_sizes %}
-              <option value="{{ size }}" {% if size == page_size %}selected{% endif %}>{{ size }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <div class="actions">
-          <button type="submit">Search records</button>
-          <a class="reset" href="/?dataset={{ dataset_key }}">Clear filters</a>
-        </div>
-      </form>
-      <p class="hint">Newest records first. Only one page is fetched from PostgreSQL at a time
-        (at most {{ max_page }} pages; narrow the date range to reach older records).</p>
-    </section>
+{% set args = request.args.to_dict() %}
+{# Link to this search with some URL arguments changed (None removes one). #}
+{% macro url_with(changes) -%}
+  {%- set new = dict(args) -%}
+  {%- for k, v in changes.items() -%}
+    {%- if v is none -%}{%- set _ = new.pop(k, None) -%}{%- else -%}{%- set _ = new.update({k: v}) -%}{%- endif -%}
+  {%- endfor -%}
+  {{ url_for('index', **new) }}
+{%- endmacro %}
+{% macro city_pill(city) -%}
+  <span class="pill {{ 'city-ny' if city == 'New York' else 'city-la' }}">{{ 'NYC' if city == 'New York' else 'LA' }}</span>
+{%- endmacro %}
 
-    {% if error %}
-      <div class="error" role="alert">{{ error }}</div>
-    {% endif %}
+<section class="panel" aria-labelledby="filters-heading">
+  <div class="panel-head">
+    <h2 id="filters-heading">Search service requests</h2>
+    <span class="count">Filters run as SQL in PostgreSQL · combine as many as you like</span>
+  </div>
+  <form method="get" action="{{ url_for('index') }}">
+    <label>
+      Dataset
+      <select name="dataset">
+        {% for key, dataset in datasets.items() %}
+          <option value="{{ key }}" {% if key == dataset_key %}selected{% endif %}>{{ dataset.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Source city
+      <select name="city">
+        <option value="">All cities</option>
+        <option value="New York" {% if filters.city == "New York" %}selected{% endif %}>New York</option>
+        <option value="Los Angeles" {% if filters.city == "Los Angeles" %}selected{% endif %}>Los Angeles</option>
+      </select>
+    </label>
+    <label>
+      Created from
+      <input type="date" name="created_from" value="{{ filters.created_from }}">
+    </label>
+    <label>
+      Created through
+      <input type="date" name="created_to" value="{{ filters.created_to }}">
+    </label>
+    <label>
+      Status
+      <select name="status">
+        <option value="">All statuses</option>
+        {% for status in statuses %}
+          <option value="{{ status }}" {% if filters.status == status %}selected{% endif %}>{{ status.replace("_", " ")|title }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Submission channel
+      <select name="channel">
+        <option value="">All channels</option>
+        {% for channel in channels %}
+          <option value="{{ channel }}" {% if filters.channel == channel %}selected{% endif %}>{{ channel|title }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Agency / owner
+      <input type="text" name="agency" value="{{ filters.agency }}" maxlength="100" list="agencies" placeholder="e.g. NYPD, LASAN">
+    </label>
+    <label>
+      Request type
+      <input type="text" name="request_type" value="{{ filters.request_type }}" maxlength="200" list="request-types" placeholder="Start typing to see options">
+    </label>
+    <label>
+      ZIP code
+      <input type="text" name="zipcode" value="{{ filters.zipcode }}" inputmode="numeric" maxlength="5" placeholder="5 digits">
+    </label>
+    <label>
+      Rows per page
+      <select name="page_size">
+        {% for size in page_sizes %}
+          <option value="{{ size }}" {% if size == page_size %}selected{% endif %}>{{ size }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% if args.get("view") %}<input type="hidden" name="view" value="{{ args.view }}">{% endif %}
+    <div class="actions wide">
+      <button type="submit">Search</button>
+      <a class="reset" href="{{ url_for('index', dataset=dataset_key) }}">Clear filters</a>
+    </div>
+  </form>
 
-    <section class="results" aria-labelledby="results-heading">
-      <div class="results-head">
-        <h2 id="results-heading">{{ datasets[dataset_key].label }}</h2>
-        <span class="count">
-          {% if total %}
-            Showing {{ "{:,}".format((page - 1) * page_size + 1) }}–{{ "{:,}".format((page - 1) * page_size + records|length) }}
-            of {{ "{:,}".format(total) }} matching record{% if total != 1 %}s{% endif %}
-          {% else %}0 matching records{% endif %}
-        </span>
+  {% set labels = {"city": "City", "created_from": "From", "created_to": "Through", "status": "Status",
+                   "channel": "Channel", "agency": "Agency", "request_type": "Type", "zipcode": "ZIP"} %}
+  {% if filters.values()|select|list %}
+    <div class="chips" aria-label="Active filters">
+      {% for key, label in labels.items() if filters.get(key) %}
+        <a class="chip" href="{{ url_with({key: None, 'page': None}) }}" title="Remove this filter">
+          {{ label }}: {{ filters[key] }} <span aria-hidden="true">×</span>
+        </a>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <datalist id="request-types">{% for t in request_types %}<option value="{{ t }}">{% endfor %}</datalist>
+  <datalist id="agencies">{% for a in agencies %}<option value="{{ a }}">{% endfor %}</datalist>
+</section>
+
+{% if error %}
+  <div class="error" role="alert" style="margin-top:20px">{{ error }}</div>
+{% endif %}
+
+<section class="results" id="results" data-view="cards" aria-labelledby="results-heading">
+  <div class="results-head">
+    <div>
+      <h2 id="results-heading">{{ datasets[dataset_key].label }}</h2>
+      <span class="count">
+        {% if total %}
+          Showing {{ "{:,}".format((page - 1) * page_size + 1) }}–{{ "{:,}".format((page - 1) * page_size + records|length) }}
+          of {{ "{:,}".format(total) }} matching record{% if total != 1 %}s{% endif %} · newest first
+        {% else %}No matching records{% endif %}
+      </span>
+    </div>
+    {% if records %}
+      <div class="seg" role="group" aria-label="Result layout">
+        <button type="button" data-set-view="cards" aria-pressed="true">Cards</button>
+        <button type="button" data-set-view="table" aria-pressed="false">Table</button>
       </div>
-      {% if records %}
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Request ID</th><th>City</th><th>Source</th><th>Created</th><th>Status</th>
-                <th>Agency</th><th>Request type</th><th>Channel</th><th>ZIP</th><th>Address</th>
-                <th>District</th><th>Closed</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for row in records %}
-                <tr>
-                  <td>{{ row.request_id }}</td><td>{{ row.city }}</td><td>{{ row.source }}</td>
-                  <td>{{ row.created_at }}</td><td>{{ row.status }}</td><td>{{ row.agency }}</td>
-                  <td>{{ row.request_type }}</td><td>{{ row.channel }}</td><td>{{ row.zipcode }}</td>
-                  <td>{{ row.address }}</td><td>{{ row.district }}</td><td>{{ row.closed_at }}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        {% if last_page > 1 %}
-          {% set args = request.args.to_dict() %}
-          {% macro link(p, text) -%}
-            <a href="{{ url_for('index', **dict(args, page=p)) }}">{{ text }}</a>
-          {%- endmacro %}
-          <div class="pager">
-            <span>Page {{ page }} of {{ "{:,}".format(last_page) }}{% if total > max_page * page_size %} (capped){% endif %}</span>
-            <nav aria-label="Pagination">
-              {% if page > 1 %}{{ link(1, "« First") }}{{ link(page - 1, "‹ Prev") }}
-              {% else %}<span class="off">« First</span><span class="off">‹ Prev</span>{% endif %}
-              {% for p in range([1, page - 2]|max, [last_page, page + 2]|min + 1) %}
-                {% if p == page %}<span class="cur">{{ p }}</span>{% else %}{{ link(p, p) }}{% endif %}
-              {% endfor %}
-              {% if page < last_page %}{{ link(page + 1, "Next ›") }}{{ link(last_page, "Last »") }}
-              {% else %}<span class="off">Next ›</span><span class="off">Last »</span>{% endif %}
-            </nav>
+    {% endif %}
+  </div>
+
+  {% if records %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Request ID</th><th>City</th><th>Created</th><th>Status</th><th>Request type</th>
+            <th>Agency</th><th>Channel</th><th>ZIP</th><th>Address</th><th>District</th><th>Closed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in records %}
+            <tr data-i="{{ loop.index0 }}" tabindex="0" title="Show details">
+              <td class="mono">{{ row.request_id }}</td>
+              <td>{{ city_pill(row.city) }}</td>
+              <td class="mono">{{ row.created_at|dt }}</td>
+              <td><span class="pill s-{{ row.status }}">{{ row.status.replace("_", " ")|title }}</span></td>
+              <td>{{ row.request_type }}</td>
+              <td>{{ row.agency }}</td>
+              <td>{{ row.channel|title }}</td>
+              <td class="mono">{{ row.zipcode or "—" }}</td>
+              <td>{{ row.address or "—" }}</td>
+              <td>{{ row.district or "—" }}</td>
+              <td class="mono {% if not row.closed_at %}dim{% endif %}">{{ row.closed_at|dt or "—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="cards">
+      {% for row in records %}
+        <article class="card" data-i="{{ loop.index0 }}" tabindex="0" aria-haspopup="dialog">
+          <div class="card-top">
+            <span class="meta mono">{{ row.request_id }}</span>
+            <span class="pill s-{{ row.status }}">{{ row.status.replace("_", " ")|title }}</span>
           </div>
-        {% endif %}
-      {% elif not error %}
-        <div class="empty">No records match these filters.</div>
-      {% endif %}
-    </section>
+          <h3>{{ row.request_type }}</h3>
+          <div class="meta">{{ row.address or "No address" }}{% if row.zipcode %} · {{ row.zipcode }}{% endif %}{% if row.district %} · {{ row.district }}{% endif %}</div>
+          <div class="pills">
+            {{ city_pill(row.city) }}
+            <span class="pill">{{ row.agency }}</span>
+            <span class="pill">{{ row.channel|title }}</span>
+          </div>
+          <div class="meta mono">Created {{ row.created_at|dt }}{% if row.closed_at %} · Closed {{ row.closed_at|dt }}{% endif %}</div>
+          <span class="hint-open">Click for all details</span>
+          <div class="more">
+            <dl>
+              <div><dt>Request ID</dt><dd class="mono">{{ row.request_id }}</dd></div>
+              <div><dt>Source system</dt><dd>{{ row.source }}</dd></div>
+              <div><dt>City</dt><dd>{{ row.city }}</dd></div>
+              <div><dt>Agency</dt><dd>{{ row.agency }}</dd></div>
+              <div><dt>Channel</dt><dd>{{ row.channel|title }}</dd></div>
+              <div><dt>Status</dt><dd>{{ row.status.replace("_", " ")|title }}</dd></div>
+              <div><dt>Created</dt><dd class="mono">{{ row.created_at|dt }}</dd></div>
+              <div><dt>Closed</dt><dd class="mono">{{ row.closed_at|dt or "Not closed" }}</dd></div>
+              <div><dt>Time to close</dt><dd>
+                {%- if row.closed_at -%}
+                  {%- set hrs = (row.closed_at - row.created_at).total_seconds() / 3600 -%}
+                  {{ "%.1f hours"|format(hrs) if hrs < 48 else "%.1f days"|format(hrs / 24) }}
+                {%- else -%}—{%- endif -%}
+              </dd></div>
+              <div class="full"><dt>Address</dt><dd>{{ row.address or "—" }}</dd></div>
+              <div><dt>ZIP</dt><dd class="mono">{{ row.zipcode or "—" }}</dd></div>
+              <div><dt>District</dt><dd>{{ row.district or "—" }}</dd></div>
+            </dl>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+
+    {% if last_page > 1 %}
+      <div class="pager">
+        <span>Page {{ page }} of {{ "{:,}".format(last_page) }}{% if total > max_page * page_size %} · capped at {{ max_page }}, narrow the dates for older records{% endif %}</span>
+        <nav aria-label="Pagination">
+          {% if page > 1 %}
+            <a href="{{ url_with({'page': 1}) }}">« First</a><a href="{{ url_with({'page': page - 1}) }}">‹ Prev</a>
+          {% else %}<span class="off">« First</span><span class="off">‹ Prev</span>{% endif %}
+          {% for p in range([1, page - 2]|max, [last_page, page + 2]|min + 1) %}
+            {% if p == page %}<span class="cur" aria-current="page">{{ p }}</span>
+            {% else %}<a href="{{ url_with({'page': p}) }}">{{ p }}</a>{% endif %}
+          {% endfor %}
+          {% if page < last_page %}
+            <a href="{{ url_with({'page': page + 1}) }}">Next ›</a><a href="{{ url_with({'page': last_page}) }}">Last »</a>
+          {% else %}<span class="off">Next ›</span><span class="off">Last »</span>{% endif %}
+        </nav>
+      </div>
+    {% endif %}
+  {% elif not error %}
+    <div class="empty">
+      <strong>No records match these filters</strong>
+      Try removing a filter above{% if dataset_key != "unified" and filters.city %}, or note that this dataset only holds one city{% endif %}.
+    </div>
+  {% endif %}
+</section>
+
+<dialog class="details" id="details" aria-labelledby="details-title">
+  <div class="details-head">
+    <div>
+      <div class="pills" id="details-pills"></div>
+      <h3 id="details-title"></h3>
+    </div>
+    <button class="icon-btn" type="button" id="details-close" aria-label="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="details-body" id="details-body"></div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Cards / table toggle (cards by default). The choice is remembered in this browser only.
+  (function () {
+    const box = document.getElementById("results");
+    const buttons = box.querySelectorAll("[data-set-view]");
+    function show(view) {
+      box.dataset.view = view;
+      buttons.forEach(b => b.setAttribute("aria-pressed", b.dataset.setView === view));
+      try { localStorage.setItem("view", view); } catch (e) {}
+    }
+    let saved = null;
+    try { saved = localStorage.getItem("view"); } catch (e) {}
+    if (saved === "table") show("table");  // cards are the default
+    buttons.forEach(b => b.addEventListener("click", () => show(b.dataset.setView)));
+
+    // Details dialog. Every result has a hidden details block inside its card;
+    // clicking a card or a table row copies that block into one shared <dialog>.
+    // showModal() gives focus trapping, Esc to close and a backdrop for free.
+    const dlg = document.getElementById("details");
+    function openDetails(i) {
+      const card = box.querySelector('.card[data-i="' + i + '"]');
+      document.getElementById("details-title").textContent = card.querySelector("h3").textContent;
+      document.getElementById("details-pills").innerHTML = card.querySelector(".card-top .pill").outerHTML
+        + card.querySelector(".pills").innerHTML;
+      document.getElementById("details-body").innerHTML = card.querySelector(".more").innerHTML;
+      dlg.classList.remove("closing");
+      dlg.showModal();
+    }
+    function closeDetails() {
+      if (!dlg.open || dlg.classList.contains("closing")) return;
+      dlg.classList.add("closing");               // play the fade-out, then really close
+      dlg.addEventListener("animationend", () => { dlg.classList.remove("closing"); dlg.close(); }, { once: true });
+    }
+    document.getElementById("details-close").addEventListener("click", closeDetails);
+    dlg.addEventListener("click", e => { if (e.target === dlg) closeDetails(); });   // click on the backdrop
+    dlg.addEventListener("cancel", e => { e.preventDefault(); closeDetails(); });    // Esc key
+    box.querySelectorAll("[data-i]").forEach(el => {
+      el.addEventListener("click", () => openDetails(el.dataset.i));
+      el.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDetails(el.dataset.i); }
+      });
+    });
+  })();
+</script>
 {% endblock %}
