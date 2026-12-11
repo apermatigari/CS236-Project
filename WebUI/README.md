@@ -54,7 +54,11 @@ The application uses the same environment variables and defaults as the populati
 - Select `nyc_clean`, `la_clean`, or `unified`.
 - Filter by source city, inclusive creation-date range, status, agency/owner, request
   type, standardized submission channel, and postal code. Multiple filters can be combined.
-- Results are ordered newest first and capped at 100 rows per search.
+- Results are paginated in PostgreSQL with `LIMIT`/`OFFSET`, newest first (ties broken by
+  `request_id` so pages never overlap). Page size is 25, 50 (default) or 100 rows. A
+  `count(*)` with the same filters gives the "Showing X–Y of N" total. Paging stops at
+  page 200, because deep OFFSETs get slow; narrow the date range to reach older records.
+  Bad `page`/`page_size` values fall back to safe defaults.
 - Dataset/table and field names come from fixed server-side allowlists. User-provided
   filter values are sent as SQL parameters.
 

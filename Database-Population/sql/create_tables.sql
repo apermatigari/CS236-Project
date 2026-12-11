@@ -8,7 +8,7 @@
 --
 -- Column names are the same as the Spark (Parquet) datasets, so Spark can insert
 -- by column name. Type choices:
---   * Identifiers / short codes  -> VARCHAR(n), with n above the longest value seen
+--   * Identifiers / short codes  -> VARCHAR(n), with n above the longest value seent
 --   * Free text (addresses, descriptions, names) -> TEXT (no arbitrary length limit)
 --   * Spark timestamp -> TIMESTAMP (without time zone). The source data has no
 --     time zone; values are each city's local time, stored as recorded.

@@ -26,3 +26,6 @@ derby.log
 # raw data is downloaded separately (see datasets/README.md)
 datasets/*
 !datasets/README.md
+
+# personal video scripts
+VIDEO_SCRIPT.md

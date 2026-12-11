@@ -86,6 +86,29 @@
     td { max-width: 260px; overflow-wrap: anywhere; }
     tbody tr:hover { background: #f8fbff; }
     .empty { padding: 28px; color: #64748b; text-align: center; }
+    .pager {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 18px;
+      border-top: 1px solid #e5eaf1;
+      font-size: .88rem;
+      color: #475569;
+    }
+    .pager nav { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pager a, .pager span.cur, .pager span.off {
+      min-width: 36px;
+      padding: 7px 11px;
+      border-radius: 7px;
+      text-align: center;
+      text-decoration: none;
+    }
+    .pager a { color: #1762a7; background: #edf2f7; }
+    .pager a:hover { background: #dbe7f5; }
+    .pager span.cur { color: white; background: #1762a7; font-weight: 650; }
+    .pager span.off { color: #a0aec0; background: #f4f6f9; }
     @media (max-width: 900px) { form { grid-template-columns: repeat(2, minmax(140px, 1fr)); } }
     @media (max-width: 560px) {
       main { margin-top: 18px; padding: 0 12px; }
@@ -156,12 +179,21 @@
           Postal code (exact)
           <input type="text" name="zipcode" value="{{ filters.zipcode }}" inputmode="numeric" maxlength="5" placeholder="5-digit ZIP">
         </label>
+        <label>
+          Rows per page
+          <select name="page_size">
+            {% for size in page_sizes %}
+              <option value="{{ size }}" {% if size == page_size %}selected{% endif %}>{{ size }}</option>
+            {% endfor %}
+          </select>
+        </label>
         <div class="actions">
           <button type="submit">Search records</button>
           <a class="reset" href="/?dataset={{ dataset_key }}">Clear filters</a>
         </div>
       </form>
-      <p class="hint">At most {{ result_limit }} newest records are shown per search.</p>
+      <p class="hint">Newest records first. Only one page is fetched from PostgreSQL at a time
+        (at most {{ max_page }} pages; narrow the date range to reach older records).</p>
     </section>
 
     {% if error %}
@@ -171,7 +203,12 @@
     <section class="results" aria-labelledby="results-heading">
       <div class="results-head">
         <h2 id="results-heading">{{ datasets[dataset_key].label }}</h2>
-        <span class="count">{{ records|length }} record{% if records|length != 1 %}s{% endif %} returned (maximum {{ result_limit }})</span>
+        <span class="count">
+          {% if total %}
+            Showing {{ "{:,}".format((page - 1) * page_size + 1) }}–{{ "{:,}".format((page - 1) * page_size + records|length) }}
+            of {{ "{:,}".format(total) }} matching record{% if total != 1 %}s{% endif %}
+          {% else %}0 matching records{% endif %}
+        </span>
       </div>
       {% if records %}
         <div class="table-wrap">
@@ -195,6 +232,24 @@
             </tbody>
           </table>
         </div>
+        {% if last_page > 1 %}
+          {% set args = request.args.to_dict() %}
+          {% macro link(p, text) -%}
+            <a href="{{ url_for('index', **dict(args, page=p)) }}">{{ text }}</a>
+          {%- endmacro %}
+          <div class="pager">
+            <span>Page {{ page }} of {{ "{:,}".format(last_page) }}{% if total > max_page * page_size %} (capped){% endif %}</span>
+            <nav aria-label="Pagination">
+              {% if page > 1 %}{{ link(1, "« First") }}{{ link(page - 1, "‹ Prev") }}
+              {% else %}<span class="off">« First</span><span class="off">‹ Prev</span>{% endif %}
+              {% for p in range([1, page - 2]|max, [last_page, page + 2]|min + 1) %}
+                {% if p == page %}<span class="cur">{{ p }}</span>{% else %}{{ link(p, p) }}{% endif %}
+              {% endfor %}
+              {% if page < last_page %}{{ link(page + 1, "Next ›") }}{{ link(last_page, "Last »") }}
+              {% else %}<span class="off">Next ›</span><span class="off">Last »</span>{% endif %}
+            </nav>
+          </div>
+        {% endif %}
       {% elif not error %}
         <div class="empty">No records match these filters.</div>
       {% endif %}

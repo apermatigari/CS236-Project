@@ -7,8 +7,13 @@ from psycopg.rows import dict_row
 
 app = Flask(__name__)
 
-# Max number of rows returned in a search 
-RESULT_LIMIT = 100
+# Result management: rows are fetched one page at a time with LIMIT/OFFSET, so the
+# database never sends more than one page. The user picks the page size from this list.
+PAGE_SIZES = (25, 50, 100)
+DEFAULT_PAGE_SIZE = 50
+# Deep OFFSETs get slow (PostgreSQL still walks the skipped rows), so paging stops here.
+# Users who need older rows should narrow the date range instead.
+MAX_PAGE = 200
 # Correct values for the Status and Channel
 STATUSES = ("OPEN", "IN_PROGRESS", "PENDING", "CLOSED", "CANCELLED", "REFERRED", "UNKNOWN")
 CHANNELS = ("PHONE", "ONLINE", "MOBILE", "OTHER", "UNKNOWN")
@@ -84,8 +89,22 @@ def _filters_from_request():
 
     return filters
 
-# build the SQL query
-def _build_query(dataset_key, filters):
+# read page / page size from the URL, clamped to sane values
+def _paging_from_request():
+    try:
+        page_size = int(request.args.get("page_size", DEFAULT_PAGE_SIZE))
+    except ValueError:
+        page_size = DEFAULT_PAGE_SIZE
+    if page_size not in PAGE_SIZES:
+        page_size = DEFAULT_PAGE_SIZE
+    try:
+        page = int(request.args.get("page", 1))
+    except ValueError:
+        page = 1
+    return min(max(page, 1), MAX_PAGE), page_size
+
+# build the WHERE clause shared by the page query and the count query
+def _build_where(dataset_key, filters):
     dataset = DATASETS[dataset_key]
     conditions = []
     params = []
@@ -105,14 +124,22 @@ def _build_query(dataset_key, filters):
         params.append(filters["created_to"])
 
     where_clause = f" WHERE {' AND '.join(conditions)}" if conditions else ""
+    return where_clause, params
+
+# one page of rows, newest first; request_id breaks ties so pages never overlap
+def _build_page_query(dataset_key, where_clause, params, page, page_size):
+    dataset = DATASETS[dataset_key]
     sql = (
         f"SELECT {dataset['columns']} FROM {dataset['table']}"
-        f"{where_clause} ORDER BY created_at DESC, request_id ASC LIMIT %s"
+        f"{where_clause} ORDER BY created_at DESC, request_id ASC LIMIT %s OFFSET %s"
     )
-    return sql, [*params, RESULT_LIMIT]
+    return sql, [*params, page_size, (page - 1) * page_size]
 
-# get records from database
-def _fetch_records(sql, params):
+# total number of matching rows (same filters, no LIMIT), for "page X of Y"
+def _build_count_query(dataset_key, where_clause, params):
+    return f"SELECT count(*) AS n FROM {DATASETS[dataset_key]['table']}{where_clause}", params
+
+def _connect():
     connection_settings = {
         "host": os.environ.get("PG_HOST", "localhost"),
         "port": os.environ.get("PG_PORT", "5432"),
@@ -122,8 +149,7 @@ def _fetch_records(sql, params):
         "row_factory": dict_row,
         "connect_timeout": 5,
     }
-    with psycopg.connect(**connection_settings) as connection:
-        return connection.execute(sql, params).fetchall()
+    return psycopg.connect(**connection_settings)
 
 # flask route
 @app.get("/")
@@ -133,11 +159,20 @@ def index():
         abort(400, description="Choose one of the available datasets.")
 
     filters = _filters_from_request()
-    sql, params = _build_query(dataset_key, filters)
+    page, page_size = _paging_from_request()
+    where_clause, params = _build_where(dataset_key, filters)
     error = None
     records = []
+    total = 0
     try:
-        records = _fetch_records(sql, params)
+        with _connect() as connection:
+            count_sql, count_params = _build_count_query(dataset_key, where_clause, params)
+            total = connection.execute(count_sql, count_params).fetchone()["n"]
+            last_page = min(max(1, -(-total // page_size)), MAX_PAGE)
+            page = min(page, last_page)  # e.g. page=999 -> last page
+            page_sql, page_params = _build_page_query(
+                dataset_key, where_clause, params, page, page_size)
+            records = connection.execute(page_sql, page_params).fetchall()
     except psycopg.Error:
         app.logger.exception("PostgreSQL request failed")
         error = (
@@ -151,7 +186,12 @@ def index():
         dataset_key=dataset_key,
         filters=filters,
         records=records,
-        result_limit=RESULT_LIMIT,
+        page=page,
+        page_size=page_size,
+        page_sizes=PAGE_SIZES,
+        total=total,
+        last_page=min(max(1, -(-total // page_size)), MAX_PAGE),
+        max_page=MAX_PAGE,
         statuses=STATUSES,
         channels=CHANNELS,
         error=error,
