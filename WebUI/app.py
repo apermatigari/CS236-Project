@@ -29,8 +29,8 @@ DEFAULT_PAGE_SIZE = 50
 # Users who need older rows should narrow the date range instead.
 MAX_PAGE = 200
 # Correct values for the Status and Channel
-STATUSES = ("OPEN", "IN_PROGRESS", "PENDING", "CLOSED", "CANCELLED", "REFERRED", "UNKNOWN")
-CHANNELS = ("PHONE", "ONLINE", "MOBILE", "OTHER", "UNKNOWN")
+STATUSES = ("OPEN", "IN_PROGRESS", "PENDING", "CLOSED", "CANCELLED", "REFERRED")
+CHANNELS = ("PHONE", "ONLINE", "MOBILE", "OTHER")
 
 # what the user can query and its mappings
 DATASETS = {

@@ -71,16 +71,12 @@
     /* ------------------------------------------------------------ header */
     header {
       position: sticky; top: 0; z-index: 10;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px;
       padding: 14px clamp(16px, 4vw, 48px);
       border-bottom: 1px solid var(--border);
       background: color-mix(in srgb, var(--surface) 85%, transparent);
       backdrop-filter: blur(10px);
     }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .logo { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
-            color: var(--accent); background: var(--accent-soft); font-weight: 700; }
-    .brand p { margin: 1px 0 0; color: var(--muted); font-size: .8rem; }
     .nav { display: flex; align-items: center; gap: 6px; }
     .nav a { padding: 8px 14px; border-radius: 999px; color: var(--muted);
              text-decoration: none; font-weight: 600; font-size: .9rem; }
@@ -243,7 +239,6 @@
       main { margin-top: 16px; padding: 0 12px; }
       form { grid-template-columns: 1fr; }
       .wide { grid-column: auto; }
-      .brand p { display: none; }
       dl.record { grid-template-columns: 1fr; gap: 2px; }
       dl.record dd { margin-bottom: 8px; }
     }
@@ -252,13 +247,6 @@
 </head>
 <body>
   <header>
-    <div class="brand">
-      <div class="logo" aria-hidden="true">311</div>
-      <div>
-        <h1>City Service Requests</h1>
-        <p>New York City 311 + Los Angeles MyLA311 · PostgreSQL</p>
-      </div>
-    </div>
     <div class="nav">
       <nav class="nav" aria-label="Main">
         <a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}class="active" aria-current="page"{% endif %}>Search</a>
